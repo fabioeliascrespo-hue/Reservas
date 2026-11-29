@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Reserva mesa</title>
+<style>
+:root{--bg:#faf7f2;--sf:#fff;--tx:#1f1b16;--mu:#7a7168;--ac:#c2410c;--on:#fff;--ok:#15803d;--bd:#e7dfd4;--bad:#b91c1c;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17130f;--sf:#221d17;--tx:#f3ece3;--mu:#a1968a;--ac:#fb923c;--on:#1a0e05;--ok:#4ade80;--bd:#3a322a;--bad:#f87171;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#17130f;--sf:#221d17;--tx:#f3ece3;--mu:#a1968a;--ac:#fb923c;--on:#1a0e05;--ok:#4ade80;--bd:#3a322a;--bad:#f87171;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:560px;margin:0 auto;padding:16px}
+h1{font:700 22px Georgia,serif;margin:4px 0 2px}h2{font-size:16px;margin:20px 0 8px}
+.mu{color:var(--mu);font-size:14px}
+.strip{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
+.day{flex:0 0 62px;border:1px solid var(--bd);background:var(--sf);color:var(--tx);border-radius:12px;padding:8px 0;text-align:center;cursor:pointer;font:inherit}
+.day b{display:block;font-size:19px}.day small{color:var(--mu);text-transform:uppercase;font-size:11px}
+.day i{display:block;font-style:normal;font-size:11px;font-weight:700;color:var(--ok);min-height:15px}
+.day.sel{border-color:var(--ac);outline:2px solid var(--ac)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.slot{border:1px solid var(--bd);background:var(--sf);color:var(--tx);border-radius:10px;padding:10px 4px;font:600 15px inherit;cursor:pointer}
+.slot small{display:block;font-size:11px;color:var(--ok)}
+.slot.sel{background:var(--ac);color:var(--on);border-color:var(--ac)}.slot.sel small{color:var(--on)}
+.slot:disabled{opacity:.35;cursor:not-allowed}
+.card{background:var(--sf);border:1px solid var(--bd);border-radius:14px;padding:14px;margin:8px 0}
+input,select{width:100%;padding:11px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font:inherit;margin:4px 0 10px}
+.btn{width:100%;border:0;background:var(--ac);color:var(--on);padding:13px;border-radius:12px;font:700 16px inherit;cursor:pointer}
+.btn:disabled{opacity:.5}
+.sm{border:1px solid var(--bd);background:none;color:var(--tx);padding:6px 10px;border-radius:8px;font:600 13px inherit;cursor:pointer;margin:6px 6px 0 0}
+.tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:700;background:var(--bd)}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.dis{display:grid;grid-template-columns:1fr 90px;gap:8px;align-items:center}.dis input{margin:0}
+.step{display:flex;gap:10px;align-items:center}.step button{width:40px;height:40px;border-radius:10px;border:1px solid var(--bd);background:var(--sf);color:var(--tx);font-size:20px;cursor:pointer}
+.foot{text-align:center;margin-top:28px}.foot a{color:var(--mu);font-size:13px;cursor:pointer;text-decoration:underline}
+</style></head><body><main id="app">Cargando…</main>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyDPSIgCmPRaOXAUEQguxThZMKiKmPecr04",
+  authDomain: "munay-130c9.firebaseapp.com",
+  projectId: "munay-130c9",
+  appId: "1:159585181535:web:13e7aac5add527013b20ea"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db=firebase.firestore(),auth=firebase.auth();
+const DN=["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"],DS=["dom","lun","mar","mié","jue","vie","sáb"];
+let cfg={name:"Mi Restaurante",cap:30,slots:["13:00","13:30","14:00","14:30","20:00","20:30","21:00","21:30","22:00"],disc:[0,30,30,20,0,0,0]};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const k=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const parse=s=>{const[a,b,c]=s.split("-");return new Date(+a,b-1,+c)};
+const disc=ds=>cfg.disc[parse(ds).getDay()]||0;
+const days=Array.from({length:21},(_,i)=>{const d=new Date();d.setDate(d.getDate()+i);return k(d)});
+const sid=(d,t)=>d+"_"+t.replace(":","");
+let v={admin:false,user:null,date:days[0],n:2,time:null,name:"",phone:"",done:null,err:"",busy:false,fd:days[0],res:[],login:false};
+let slotsUsed={},unsubSlots=null,unsubRes=null;
+
+const focused=()=>["INPUT","SELECT"].includes(document.activeElement?.tagName);
+function soft(){if(!focused())R()}
+function watchSlots(){
+  if(unsubSlots)unsubSlots();
+  unsubSlots=db.collection("slots").where("date","==",v.date).onSnapshot(s=>{slotsUsed={};s.forEach(d=>slotsUsed[d.id]=d.data().used||0);soft()},()=>{});
+}
+db.doc("config/main").onSnapshot(s=>{if(s.exists)cfg={...cfg,...s.data()};soft()},()=>{});
+auth.onAuthStateChanged(u=>{
+  v.user=u;
+  if(unsubRes){unsubRes();unsubRes=null}
+  if(u){unsubRes=db.collection("reservations").orderBy("date").onSnapshot(s=>{v.res=s.docs.map(d=>({id:d.id,...d.data()}));soft()},()=>{})}
+  R();
+});
+watchSlots();
+
+const slotPast=(d,t)=>{if(d!==k(new Date()))return false;const[h,m]=t.split(":");const x=new Date();return x.getHours()*60+x.getMinutes()>=+h*60+ +m-30};
+
+function R(){
+  const a=document.getElementById("app");
+  const adminView=v.user&&v.admin;
+  a.innerHTML=`<h1>${esc(cfg.name)}</h1><div class="mu">${adminView?"Panel del local":"Reserva tu mesa y ahorra según el día"}</div>`+
+   (adminView?admin():v.login?loginView():client())+
+   `<div class="foot"><a onclick="${adminView?"v.admin=false":"v.login=!v.login;v.admin=!!v.user"};R()">${adminView?"← Volver a la web":"Acceso del local"}</a></div>`;
+}
+function loginView(){
+  if(v.user)return `<div class="card"><p>Sesión iniciada como ${esc(v.user.email)}.</p><button class="btn" onclick="v.admin=true;v.login=false;R()">Abrir panel</button><button class="sm" onclick="auth.signOut()">Cerrar sesión</button></div>`;
+  return `<div class="card"><label class="mu">Email</label><input id="em" type="email" autocomplete="username"><label class="mu">Contraseña</label><input id="pw" type="password" autocomplete="current-password"><div class="bad mu" style="min-height:18px">${esc(v.err)}</div><button class="btn" onclick="doLogin()">Entrar</button></div>`;
+}
+async function doLogin(){
+  try{await auth.signInWithEmailAndPassword(em.value.trim(),pw.value);v.err="";v.admin=true;v.login=false}
+  catch(e){v.err="Email o contraseña incorrectos."}
+  R();
+}
+function client(){
+  if(v.done){const r=v.done;return `<div class="card"><h2 class="ok" style="margin-top:0">¡Reserva recibida!</h2>
+  <p><b>${esc(r.name)}</b>, te esperamos el <b>${DN[parse(r.date).getDay()]} ${parse(r.date).getDate()}</b> a las <b>${r.time}</b> para ${r.n} ${r.n>1?"personas":"persona"}.</p>
+  ${r.disc?`<p class="ok"><b>${r.disc}% de descuento</b> aplicado. Muestra este código al llegar.</p>`:""}
+  <p>Código: <b style="font-size:22px;letter-spacing:2px">${r.code}</b></p><button class="btn" onclick="v.done=null;v.time=null;R()">Nueva reserva</button></div>`}
+  const d=disc(v.date);
+  let h=`<h2>1. Elige el día</h2><div class="strip">`+days.map(x=>{const p=parse(x),q=disc(x);return `<button class="day ${x===v.date?"sel":""}" onclick="v.date='${x}';v.time=null;slotsUsed={};watchSlots();R()"><small>${DS[p.getDay()]}</small><b>${p.getDate()}</b><i>${q?"−"+q+"%":""}</i></button>`}).join("")+`</div>`;
+  h+=`<h2>2. Personas</h2><div class="step"><button onclick="v.n=Math.max(1,v.n-1);v.time=null;R()">−</button><b style="font-size:20px">${v.n}</b><button onclick="v.n=Math.min(12,v.n+1);v.time=null;R()">+</button></div>`;
+  h+=`<h2>3. Hora ${d?`<span class="ok">· ${d}% de descuento este día</span>`:""}</h2><div class="grid">`+cfg.slots.map(t=>{const off=slotPast(v.date,t)||cfg.cap-(slotsUsed[sid(v.date,t)]||0)<v.n;return `<button class="slot ${v.time===t?"sel":""}" ${off?"disabled":""} onclick="v.time='${t}';R()">${t}<small>${off?"completo":d?"−"+d+"%":" "}</small></button>`}).join("")+`</div>`;
+  if(v.time)h+=`<h2>4. Tus datos</h2><div class="card"><label class="mu">Nombre</label><input value="${esc(v.name)}" oninput="v.name=this.value"><label class="mu">Teléfono</label><input type="tel" value="${esc(v.phone)}" oninput="v.phone=this.value"><div class="bad mu" style="min-height:18px">${esc(v.err)}</div><button class="btn" ${v.busy?"disabled":""} onclick="book()">Confirmar reserva</button></div>`;
+  return h;
+}
+async function book(){
+  const name=v.name.trim().slice(0,80),phone=v.phone.trim().slice(0,30);
+  if(!name||phone.length<6){v.err="Completa nombre y teléfono.";R();return}
+  v.busy=true;v.err="";R();
+  const date=v.date,time=v.time,n=v.n,dsc=disc(date),code=Math.random().toString(36).slice(2,6).toUpperCase();
+  const sref=db.collection("slots").doc(sid(date,time)),rref=db.collection("reservations").doc();
+  try{
+    await db.runTransaction(async tx=>{
+      const s=await tx.get(sref),used=s.exists?s.data().used:0;
+      if(used+n>cfg.cap)throw new Error("full");
+      tx.set(sref,{date,time,used:used+n});
+      tx.set(rref,{date,time,n,name,phone,code,disc:dsc,status:"pendiente",createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+    });
+    v.done={date,time,n,name,code,disc:dsc};
+  }catch(e){v.err=e.message==="full"?"Ese turno se acaba de llenar. Elige otro.":"No se pudo reservar. Inténtalo de nuevo.";v.time=null}
+  v.busy=false;R();
+}
+function admin(){
+  const list=v.res.filter(r=>v.fd==="all"||r.date===v.fd).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+  const cov=list.filter(r=>r.status!=="cancelada").reduce((a,r)=>a+r.n,0);
+  let h=`<h2>Reservas</h2><select onchange="v.fd=this.value;R()"><option value="all" ${v.fd==="all"?"selected":""}>Todas las fechas</option>`+days.map(x=>`<option value="${x}" ${v.fd===x?"selected":""}>${DN[parse(x).getDay()]} ${parse(x).getDate()}${x===days[0]?" (hoy)":""}</option>`).join("")+`</select><div class="mu">${list.length} reservas · ${cov} comensales</div>`;
+  h+=list.length?list.map(r=>`<div class="card"><div class="row"><b>${esc(r.time)} · ${esc(r.name)} · ${r.n}p</b><span class="tag ${r.status==="cancelada"?"bad":r.status==="llegó"?"ok":""}">${esc(r.status)}</span></div>
+  <div class="mu">${esc(r.date)} · <a href="tel:${esc(r.phone)}" style="color:inherit">${esc(r.phone)}</a> · ${esc(r.code)}${r.disc?" · −"+r.disc+"%":""}</div>
+  <button class="sm" onclick="st('${r.id}','confirmada')">Confirmar</button><button class="sm" onclick="st('${r.id}','llegó')">Llegó</button><button class="sm" onclick="cancelR('${r.id}')">Cancelar</button></div>`).join(""):`<div class="card mu">Sin reservas.</div>`;
+  h+=`<h2>Descuentos por día de la semana (%)</h2><div class="card">`+[1,2,3,4,5,6,0].map(i=>`<div class="dis"><span>${DN[i]}</span><input type="number" min="0" max="70" value="${cfg.disc[i]}" onchange="setDisc(${i},this.value)"></div>`).join("<div style='height:8px'></div>")+`</div>
+  <h2>Ajustes</h2><div class="card"><label class="mu">Nombre del local</label><input value="${esc(cfg.name)}" onchange="setCfg({name:this.value||'Mi Restaurante'})">
+  <label class="mu">Comensales máximos por turno</label><input type="number" min="1" value="${cfg.cap}" onchange="setCfg({cap:Math.max(1,+this.value||1)})">
+  <label class="mu">Turnos (separados por coma)</label><input value="${cfg.slots.join(", ")}" onchange="setCfg({slots:this.value.split(',').map(s=>s.trim()).filter(s=>/^\\d{1,2}:\\d{2}$/.test(s))})"></div>
+  <button class="sm" onclick="auth.signOut().then(()=>{v.admin=false;R()})">Cerrar sesión</button>`;
+  return h;
+}
+const st=(id,s)=>db.collection("reservations").doc(id).update({status:s});
+async function cancelR(id){
+  const rref=db.collection("reservations").doc(id);
+  await db.runTransaction(async tx=>{
+    const r=await tx.get(rref);if(!r.exists||r.data().status==="cancelada")return;
+    const sref=db.collection("slots").doc(sid(r.data().date,r.data().time)),s=await tx.get(sref);
+    if(s.exists)tx.update(sref,{used:Math.max(0,(s.data().used||0)-r.data().n)});
+    tx.update(rref,{status:"cancelada"});
+  });
+}
+const setCfg=o=>db.doc("config/main").set({...cfg,...o});
+function setDisc(i,val){const d=[...cfg.disc];d[i]=Math.max(0,Math.min(70,+val||0));setCfg({disc:d})}
+</script></body></html>
+ç
+
