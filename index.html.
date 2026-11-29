@@ -149,3 +149,4 @@ function setDisc(i,val){const d=[...cfg.disc];d[i]=Math.max(0,Math.min(70,+val||
 </script></body></html>
 ç
 
+
