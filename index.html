@@ -60,9 +60,11 @@ const EMAILJS_TEMPLATE_ID = "template_8sa5d6a";
 const EMAILJS_PUBLIC_KEY = "37WJhv-tMaZTJOIRc";
 if (window.emailjs) emailjs.init({publicKey: EMAILJS_PUBLIC_KEY});
 
+let lastEmailError="";
 async function sendReservationNotice(tipo, r){
   if (!window.emailjs) {
-    console.error("EmailJS no se ha podido cargar; el aviso no se ha enviado.");
+    lastEmailError="La biblioteca de EmailJS no se ha cargado.";
+    console.error(lastEmailError);
     return false;
   }
   const params = {
@@ -78,11 +80,21 @@ async function sendReservationNotice(tipo, r){
   };
   try {
     await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, params);
+    lastEmailError="";
     return true;
   } catch (error) {
+    lastEmailError=error?.text || error?.message || JSON.stringify(error);
     console.error("No se pudo enviar el aviso de EmailJS:", error);
     return false;
   }
+}
+async function testEmail(){
+  const ok=await sendReservationNotice("Prueba de correo",{
+    name:"Prueba MUNAY",phone:"000000000",date:"Prueba",time:"Prueba",n:1
+  });
+  alert(ok
+    ? "EmailJS ha aceptado el envío. Revisa la bandeja de entrada y spam."
+    : "EmailJS ha rechazado el envío: "+lastEmailError);
 }
 
 const DN=["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"],DS=["dom","lun","mar","mié","jue","vie","sáb"];
@@ -182,7 +194,8 @@ async function book(){
       tx.set(sref,{date,time,used:used+n});
       tx.set(rref,{date,time,n,name,phone,code,disc:dsc,status:"pendiente",createdAt:firebase.firestore.FieldValue.serverTimestamp()});
     });
-    await sendReservationNotice("Nueva reserva", {date,time,n,name,phone});
+    const emailSent=await sendReservationNotice("Nueva reserva", {date,time,n,name,phone});
+    v.mailStatus=emailSent?"Aviso de correo enviado.":"La reserva se guardó, pero falló el correo: "+lastEmailError;
     v.done={date,time,n,name,code,disc:dsc};
   }catch(e){v.err=e.message==="full"?"Ese turno se acaba de llenar. Elige otro.":"No se pudo reservar. Inténtalo de nuevo.";v.time=null}
   v.busy=false;R();
@@ -213,7 +226,10 @@ async function cancelR(id){
     tx.update(rref,{status:"cancelada"});
     cancelledReservation={date:data.date,time:data.time,n:data.n,name:data.name,phone:data.phone};
   });
-  if(cancelledReservation) await sendReservationNotice("Reserva cancelada",cancelledReservation);
+  if(cancelledReservation){
+    const emailSent=await sendReservationNotice("Reserva cancelada",cancelledReservation);
+    alert(emailSent?"Aviso de cancelación enviado.":"La reserva se canceló, pero falló el correo: "+lastEmailError);
+  }
 }
 const setCfg=o=>db.doc("config/main").set({...cfg,...o});
 function setDisc(i,val){const d=[...cfg.disc];d[i]=Math.max(0,Math.min(70,+val||0));setCfg({disc:d})}
