@@ -39,6 +39,7 @@ input,select{width:100%;padding:11px;border:1px solid var(--bd);border-radius:10
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
 <script>
 const firebaseConfig = {
   apiKey: "AIzaSyDPSIgCmPRaOXAUEQguxThZMKiKmPecrO4",
@@ -52,6 +53,38 @@ const firebaseConfig = {
 
 firebase.initializeApp(firebaseConfig);
 const db=firebase.firestore(),auth=firebase.auth();
+
+// Avisos por email para nuevas reservas y cancelaciones (EmailJS).
+const EMAILJS_SERVICE_ID = "service_0h7e9tv";
+const EMAILJS_TEMPLATE_ID = "template_8sa5d6a";
+const EMAILJS_PUBLIC_KEY = "37WJhv-tMaZTJOIRc";
+if (window.emailjs) emailjs.init({publicKey: EMAILJS_PUBLIC_KEY});
+
+async function sendReservationNotice(tipo, r){
+  if (!window.emailjs) {
+    console.error("EmailJS no se ha podido cargar; el aviso no se ha enviado.");
+    return false;
+  }
+  const params = {
+    tipo_aviso: tipo,
+    nombre: r.name || "",
+    telefono: r.phone || "",
+    fecha: r.date || "",
+    hora: r.time || "",
+    comensales: String(r.n || ""),
+    mensaje: tipo === "Nueva reserva"
+      ? "Se ha registrado una nueva reserva en MUNAY."
+      : "Se ha cancelado una reserva de MUNAY."
+  };
+  try {
+    await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, params);
+    return true;
+  } catch (error) {
+    console.error("No se pudo enviar el aviso de EmailJS:", error);
+    return false;
+  }
+}
+
 const DN=["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"],DS=["dom","lun","mar","mié","jue","vie","sáb"];
 let cfg={name:"MUNAY",cap:30,slots:["13:00","13:30","14:00","14:30","20:00","20:30","21:00","21:30","22:00"],disc:[0,30,30,20,0,0,0]};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -149,6 +182,7 @@ async function book(){
       tx.set(sref,{date,time,used:used+n});
       tx.set(rref,{date,time,n,name,phone,code,disc:dsc,status:"pendiente",createdAt:firebase.firestore.FieldValue.serverTimestamp()});
     });
+    await sendReservationNotice("Nueva reserva", {date,time,n,name,phone});
     v.done={date,time,n,name,code,disc:dsc};
   }catch(e){v.err=e.message==="full"?"Ese turno se acaba de llenar. Elige otro.":"No se pudo reservar. Inténtalo de nuevo.";v.time=null}
   v.busy=false;R();
@@ -170,12 +204,16 @@ function admin(){
 const st=(id,s)=>db.collection("reservations").doc(id).update({status:s});
 async function cancelR(id){
   const rref=db.collection("reservations").doc(id);
+  let cancelledReservation=null;
   await db.runTransaction(async tx=>{
     const r=await tx.get(rref);if(!r.exists||r.data().status==="cancelada")return;
-    const sref=db.collection("slots").doc(sid(r.data().date,r.data().time)),s=await tx.get(sref);
-    if(s.exists)tx.update(sref,{used:Math.max(0,(s.data().used||0)-r.data().n)});
+    const data=r.data();
+    const sref=db.collection("slots").doc(sid(data.date,data.time)),s=await tx.get(sref);
+    if(s.exists)tx.update(sref,{used:Math.max(0,(s.data().used||0)-data.n)});
     tx.update(rref,{status:"cancelada"});
+    cancelledReservation={date:data.date,time:data.time,n:data.n,name:data.name,phone:data.phone};
   });
+  if(cancelledReservation) await sendReservationNotice("Reserva cancelada",cancelledReservation);
 }
 const setCfg=o=>db.doc("config/main").set({...cfg,...o});
 function setDisc(i,val){const d=[...cfg.disc];d[i]=Math.max(0,Math.min(70,+val||0));setCfg({disc:d})}
