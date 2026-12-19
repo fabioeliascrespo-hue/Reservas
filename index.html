@@ -76,7 +76,9 @@ async function sendReservationNotice(tipo, r){
     comensales: String(r.n || ""),
     mensaje: tipo === "Nueva reserva"
       ? "Se ha registrado una nueva reserva en MUNAY."
-      : "Se ha cancelado una reserva de MUNAY."
+      : tipo === "Prueba de correo"
+        ? "Este es un correo de prueba del sistema de reservas de MUNAY."
+        : "Se ha cancelado una reserva de MUNAY."
   };
   try {
     await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, params);
@@ -211,7 +213,7 @@ function admin(){
   <h2>Ajustes</h2><div class="card"><label class="mu">Nombre del local</label><input value="${esc(cfg.name)}" onchange="setCfg({name:this.value||'MUNAY'})">
   <label class="mu">Comensales máximos por turno</label><input type="number" min="1" value="${cfg.cap}" onchange="setCfg({cap:Math.max(1,+this.value||1)})">
   <label class="mu">Turnos (separados por coma)</label><input value="${cfg.slots.join(", ")}" onchange="setCfg({slots:this.value.split(',').map(s=>s.trim()).filter(s=>/^\\d{1,2}:\\d{2}$/.test(s))})"></div>
-  <button class="sm" onclick="auth.signOut().then(()=>{v.admin=false;R()})">Cerrar sesión</button>`;
+  <button class="sm" onclick="testEmail()">Probar envío de correo</button><button class="sm" onclick="auth.signOut().then(()=>{v.admin=false;R()})">Cerrar sesión</button>`;
   return h;
 }
 const st=(id,s)=>db.collection("reservations").doc(id).update({status:s});
@@ -233,5 +235,5 @@ async function cancelR(id){
 }
 const setCfg=o=>db.doc("config/main").set({...cfg,...o});
 function setDisc(i,val){const d=[...cfg.disc];d[i]=Math.max(0,Math.min(70,+val||0));setCfg({disc:d})}
-</script></body></html>   <button class="sm" onclick="testEmail()">Probar envío de correo</button>
+</script></body></html>
 
