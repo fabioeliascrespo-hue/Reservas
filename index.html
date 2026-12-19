@@ -5,10 +5,8 @@
 <meta name="theme-color" content="#183d32">
 <style>
 :root{--bg:#f5f2e9;--sf:#fffefa;--tx:#20251f;--mu:#77796f;--ac:#183d32;--on:#fffefa;--ok:#28734b;--bd:#e5e0d5;--bad:#b91c1c;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171d19;--sf:#222b25;--tx:#f3f0e7;--mu:#b5b5a9;--ac:#8eaa96;--on:#142019;--ok:#83c69a;--bd:#3a463d;--bad:#f87171;color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#17130f;--sf:#221d17;--tx:#f3ece3;--mu:#a1968a;--ac:#fb923c;--on:#1a0e05;--ok:#4ade80;--bd:#3a322a;--bad:#f87171;color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+body{margin:0;background:linear-gradient(180deg,#f8f6ef 0%,var(--bg) 260px);color:var(--tx);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 main{max-width:560px;margin:0 auto;padding:16px}
 h1{font:500 27px Georgia,'Times New Roman',serif;letter-spacing:5px;margin:0 0 1px;color:var(--tx)}h2{font-size:16px;margin:20px 0 8px}
 .brand{display:flex;align-items:center;gap:12px;margin:6px 0 3px}.brandmark{width:38px;height:38px;flex:0 0 38px;color:var(--ac)}.brandcopy{min-width:0}.brandline{font:500 10px/1.2 system-ui,sans-serif;letter-spacing:2.6px;color:var(--mu);text-transform:uppercase;margin-top:3px}
@@ -23,7 +21,9 @@ h1{font:500 27px Georgia,'Times New Roman',serif;letter-spacing:5px;margin:0 0 1
 .slot small{display:block;font-size:11px;color:var(--ok)}
 .slot.sel{background:var(--ac);color:var(--on);border-color:var(--ac)}.slot.sel small{color:var(--on)}
 .slot:disabled{opacity:.35;cursor:not-allowed}
-.card{background:var(--sf);border:1px solid var(--bd);border-radius:14px;padding:14px;margin:8px 0}
+.card{background:var(--sf);border:1px solid var(--bd);border-radius:16px;padding:18px;margin:12px 0;box-shadow:0 8px 24px rgba(32,37,31,.045)}
+.brand{padding:10px 0 4px}.brandmark{width:42px;height:42px;flex-basis:42px}.brand h1{letter-spacing:5px}.foot{padding:22px 0;color:var(--mu);text-align:center}.btn{letter-spacing:.2px;box-shadow:0 4px 12px rgba(24,61,50,.12)}
+input:focus,select:focus{outline:2px solid rgba(24,61,50,.18);border-color:var(--ac)}
 input,select{width:100%;padding:11px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font:inherit;margin:4px 0 10px}
 .btn{width:100%;border:0;background:var(--ac);color:var(--on);padding:13px;border-radius:12px;font:700 16px inherit;cursor:pointer}
 .btn:disabled{opacity:.5}
@@ -56,7 +56,8 @@ const db=firebase.firestore(),auth=firebase.auth();
 
 // Avisos por email para nuevas reservas y cancelaciones (EmailJS).
 const EMAILJS_SERVICE_ID = "service_0h7e9tv";
-const EMAILJS_TEMPLATE_ID = "template_8sa5d6a";
+const EMAILJS_TEMPLATE_ID = "template_8sa5d6a"; // Avisos internos para MUNAY.
+const EMAILJS_CUSTOMER_TEMPLATE_ID = ""; // Añadir aquí el ID de la plantilla para clientes.
 const EMAILJS_PUBLIC_KEY = "37WJhv-tMaZTJOIRc";
 if (window.emailjs) emailjs.init({publicKey: EMAILJS_PUBLIC_KEY});
 
@@ -90,6 +91,33 @@ async function sendReservationNotice(tipo, r){
     return false;
   }
 }
+async function sendCustomerNotice(tipo, r){
+  if(!r.email || !/^\\S+@\\S+\\.\\S+$/.test(r.email)) return {ok:false,error:"No hay un correo válido del cliente."};
+  if(!EMAILJS_CUSTOMER_TEMPLATE_ID) return {ok:false,error:"Falta configurar la plantilla de correo para clientes en EmailJS."};
+  if(!window.emailjs) return {ok:false,error:"EmailJS no se ha cargado."};
+  const params={
+    to_email:r.email,
+    email_cliente:r.email,
+    tipo_aviso:tipo,
+    nombre:r.name||"",
+    telefono:r.phone||"",
+    fecha:r.date||"",
+    hora:r.time||"",
+    comensales:String(r.n||""),
+    codigo:r.code||"",
+    mensaje:tipo==="Confirmación de reserva"
+      ?"Tu reserva en MUNAY está confirmada. ¡Te esperamos!"
+      :"Tu reserva en MUNAY ha sido cancelada."
+  };
+  try{
+    await emailjs.send(EMAILJS_SERVICE_ID,EMAILJS_CUSTOMER_TEMPLATE_ID,params);
+    return {ok:true,error:""};
+  }catch(error){
+    const detail=error?.text||error?.message||"Error desconocido";
+    console.error("No se pudo enviar el correo al cliente:",error);
+    return {ok:false,error:detail};
+  }
+}
 async function testEmail(){
   const ok=await sendReservationNotice("Prueba de correo",{
     name:"Prueba MUNAY",phone:"000000000",date:"Prueba",time:"Prueba",n:1
@@ -107,7 +135,7 @@ const parse=s=>{const[a,b,c]=s.split("-");return new Date(+a,b-1,+c)};
 const disc=ds=>cfg.disc[parse(ds).getDay()]||0;
 const days=Array.from({length:21},(_,i)=>{const d=new Date();d.setDate(d.getDate()+i);return k(d)});
 const sid=(d,t)=>d+"_"+t.replace(":","");
-let v={admin:false,user:null,date:days[0],n:2,time:null,name:"",phone:"",done:null,err:"",busy:false,fd:days[0],res:[],login:false};
+let v={admin:false,user:null,date:days[0],n:2,time:null,name:"",phone:"",email:"",done:null,err:"",mailStatus:"",busy:false,fd:days[0],res:[],login:false};
 let slotsUsed={},unsubSlots=null,unsubRes=null;
 
 const focused=()=>["INPUT","SELECT"].includes(document.activeElement?.tagName);
@@ -175,17 +203,17 @@ function client(){
   if(v.done){const r=v.done;return `<div class="card"><h2 class="ok" style="margin-top:0">¡Reserva recibida!</h2>
   <p><b>${esc(r.name)}</b>, te esperamos el <b>${DN[parse(r.date).getDay()]} ${parse(r.date).getDate()}</b> a las <b>${r.time}</b> para ${r.n} ${r.n>1?"personas":"persona"}.</p>
   ${r.disc?`<p class="ok"><b>${r.disc}% de descuento</b> aplicado. Muestra este código al llegar.</p>`:""}
-  <p>Código: <b style="font-size:22px;letter-spacing:2px">${r.code}</b></p><button class="btn" onclick="v.done=null;v.time=null;R()">Nueva reserva</button></div>`}
+  <p>Código: <b style="font-size:22px;letter-spacing:2px">${r.code}</b></p><p class="mu">${esc(r.emailStatus||"")}</p><button class="btn" onclick="v.done=null;v.time=null;v.mailStatus="";R()">Nueva reserva</button></div>`}
   const d=disc(v.date);
   let h=`<h2>1. Elige el día</h2><div class="strip">`+days.map(x=>{const p=parse(x),q=disc(x);return `<button class="day ${x===v.date?"sel":""}" onclick="v.date='${x}';v.time=null;slotsUsed={};watchSlots();R()"><small>${DS[p.getDay()]}</small><b>${p.getDate()}</b><i>${q?"−"+q+"%":""}</i></button>`}).join("")+`</div>`;
   h+=`<h2>2. Personas</h2><div class="step"><button onclick="v.n=Math.max(1,v.n-1);v.time=null;R()">−</button><b style="font-size:20px">${v.n}</b><button onclick="v.n=Math.min(12,v.n+1);v.time=null;R()">+</button></div>`;
   h+=`<h2>3. Hora ${d?`<span class="ok">· ${d}% de descuento este día</span>`:""}</h2><div class="grid">`+cfg.slots.map(t=>{const off=slotPast(v.date,t)||cfg.cap-(slotsUsed[sid(v.date,t)]||0)<v.n;return `<button class="slot ${v.time===t?"sel":""}" ${off?"disabled":""} onclick="v.time='${t}';R()">${t}<small>${off?"completo":d?"−"+d+"%":" "}</small></button>`}).join("")+`</div>`;
-  if(v.time)h+=`<h2>4. Tus datos</h2><div class="card"><label class="mu">Nombre</label><input value="${esc(v.name)}" oninput="v.name=this.value"><label class="mu">Teléfono</label><input type="tel" value="${esc(v.phone)}" oninput="v.phone=this.value"><div class="bad mu" style="min-height:18px">${esc(v.err)}</div><button class="btn" ${v.busy?"disabled":""} onclick="book()">Confirmar reserva</button></div>`;
+  if(v.time)h+=`<h2>4. Tus datos</h2><div class="card"><label class="mu">Nombre</label><input value="${esc(v.name)}" oninput="v.name=this.value"><label class="mu">Teléfono</label><input type="tel" value="${esc(v.phone)}" oninput="v.phone=this.value"><label class="mu">Correo electrónico</label><input type="email" autocomplete="email" placeholder="nombre@correo.com" value="${esc(v.email)}" oninput="v.email=this.value"><div class="bad mu" style="min-height:18px">${esc(v.err)}</div><button class="btn" ${v.busy?"disabled":""} onclick="book()">Confirmar reserva</button></div>`;
   return h;
 }
 async function book(){
-  const name=v.name.trim().slice(0,80),phone=v.phone.trim().slice(0,30);
-  if(!name||phone.length<6){v.err="Completa nombre y teléfono.";R();return}
+  const name=v.name.trim().slice(0,80),phone=v.phone.trim().slice(0,30),email=v.email.trim().slice(0,120);
+  if(!name||phone.length<6||!/^\\S+@\\S+\\.\\S+$/.test(email)){v.err="Completa nombre, teléfono y un correo electrónico válido.";R();return}
   v.busy=true;v.err="";R();
   const date=v.date,time=v.time,n=v.n,dsc=disc(date),code=Math.random().toString(36).slice(2,6).toUpperCase();
   const sref=db.collection("slots").doc(sid(date,time)),rref=db.collection("reservations").doc();
@@ -194,11 +222,13 @@ async function book(){
       const s=await tx.get(sref),used=s.exists?s.data().used:0;
       if(used+n>cfg.cap)throw new Error("full");
       tx.set(sref,{date,time,used:used+n});
-      tx.set(rref,{date,time,n,name,phone,code,disc:dsc,status:"pendiente",createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+      tx.set(rref,{date,time,n,name,phone,email,code,disc:dsc,status:"pendiente",createdAt:firebase.firestore.FieldValue.serverTimestamp()});
     });
     const emailSent=await sendReservationNotice("Nueva reserva", {date,time,n,name,phone});
-    v.mailStatus=emailSent?"Aviso de correo enviado.":"La reserva se guardó, pero falló el correo: "+lastEmailError;
-    v.done={date,time,n,name,code,disc:dsc};
+    const customerMail=await sendCustomerNotice("Confirmación de reserva",{date,time,n,name,phone,email,code});
+    v.mailStatus=customerMail.ok?"Te hemos enviado la confirmación a "+email+".":"La reserva está guardada. No pudimos enviar la confirmación al cliente: "+customerMail.error;
+    if(!emailSent) console.warn("Aviso interno no enviado:",lastEmailError);
+    v.done={date,time,n,name,email,code,disc:dsc,emailStatus:v.mailStatus};
   }catch(e){v.err=e.message==="full"?"Ese turno se acaba de llenar. Elige otro.":"No se pudo reservar. Inténtalo de nuevo.";v.time=null}
   v.busy=false;R();
 }
@@ -207,7 +237,7 @@ function admin(){
   const cov=list.filter(r=>r.status!=="cancelada").reduce((a,r)=>a+r.n,0);
   let h=`<h2>Reservas</h2><select onchange="v.fd=this.value;R()"><option value="all" ${v.fd==="all"?"selected":""}>Todas las fechas</option>`+days.map(x=>`<option value="${x}" ${v.fd===x?"selected":""}>${DN[parse(x).getDay()]} ${parse(x).getDate()}${x===days[0]?" (hoy)":""}</option>`).join("")+`</select><div class="mu">${list.length} reservas · ${cov} comensales</div>`;
   h+=list.length?list.map(r=>`<div class="card"><div class="row"><b>${esc(r.time)} · ${esc(r.name)} · ${r.n}p</b><span class="tag ${r.status==="cancelada"?"bad":r.status==="llegó"?"ok":""}">${esc(r.status)}</span></div>
-  <div class="mu">${esc(r.date)} · <a href="tel:${esc(r.phone)}" style="color:inherit">${esc(r.phone)}</a> · ${esc(r.code)}${r.disc?" · −"+r.disc+"%":""}</div>
+  <div class="mu">${esc(r.date)} · <a href="tel:${esc(r.phone)}" style="color:inherit">${esc(r.phone)}</a>${r.email?" · <a href=\\"mailto:"+esc(r.email)+"\\" style=\\"color:inherit\\">"+esc(r.email)+"</a>":""} · ${esc(r.code)}${r.disc?" · −"+r.disc+"%":""}</div>
   <button class="sm" onclick="st('${r.id}','confirmada')">Confirmar</button><button class="sm" onclick="st('${r.id}','llegó')">Llegó</button><button class="sm" onclick="cancelR('${r.id}')">Cancelar</button></div>`).join(""):`<div class="card mu">Sin reservas.</div>`;
   h+=`<h2>Descuentos por día de la semana (%)</h2><div class="card">`+[1,2,3,4,5,6,0].map(i=>`<div class="dis"><span>${DN[i]}</span><input type="number" min="0" max="70" value="${cfg.disc[i]}" onchange="setDisc(${i},this.value)"></div>`).join("<div style='height:8px'></div>")+`</div>
   <h2>Ajustes</h2><div class="card"><label class="mu">Nombre del local</label><input value="${esc(cfg.name)}" onchange="setCfg({name:this.value||'MUNAY'})">
@@ -226,11 +256,12 @@ async function cancelR(id){
     const sref=db.collection("slots").doc(sid(data.date,data.time)),s=await tx.get(sref);
     if(s.exists)tx.update(sref,{used:Math.max(0,(s.data().used||0)-data.n)});
     tx.update(rref,{status:"cancelada"});
-    cancelledReservation={date:data.date,time:data.time,n:data.n,name:data.name,phone:data.phone};
+    cancelledReservation={date:data.date,time:data.time,n:data.n,name:data.name,phone:data.phone,email:data.email,code:data.code};
   });
   if(cancelledReservation){
     const emailSent=await sendReservationNotice("Reserva cancelada",cancelledReservation);
-    alert(emailSent?"Aviso de cancelación enviado.":"La reserva se canceló, pero falló el correo: "+lastEmailError);
+    const customerMail=await sendCustomerNotice("Cancelación de reserva",cancelledReservation);
+    alert("Reserva cancelada. "+(emailSent?"Aviso interno enviado.":"No se pudo enviar el aviso interno: "+lastEmailError)+" "+(customerMail.ok?"El cliente ha recibido el correo de cancelación.":"No se pudo enviar el correo al cliente: "+customerMail.error));
   }
 }
 const setCfg=o=>db.doc("config/main").set({...cfg,...o});
