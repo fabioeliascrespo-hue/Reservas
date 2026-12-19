@@ -233,4 +233,5 @@ async function cancelR(id){
 }
 const setCfg=o=>db.doc("config/main").set({...cfg,...o});
 function setDisc(i,val){const d=[...cfg.disc];d[i]=Math.max(0,Math.min(70,+val||0));setCfg({disc:d})}
-</script></body></html>
+</script></body></html>   <button class="sm" onclick="testEmail()">Probar envío de correo</button>
+
