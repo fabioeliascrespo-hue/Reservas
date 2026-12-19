@@ -92,7 +92,7 @@ async function sendReservationNotice(tipo, r){
   }
 }
 async function sendCustomerNotice(tipo, r){
-  if(!r.email || !/^\\S+@\\S+\\.\\S+$/.test(r.email)) return {ok:false,error:"No hay un correo válido del cliente."};
+  if(!r.email || !/^\S+@\S+\.\S+$/.test(r.email)) return {ok:false,error:"No hay un correo válido del cliente."};
   if(!EMAILJS_CUSTOMER_TEMPLATE_ID) return {ok:false,error:"Falta configurar la plantilla de correo para clientes en EmailJS."};
   if(!window.emailjs) return {ok:false,error:"EmailJS no se ha cargado."};
   const params={
@@ -203,7 +203,7 @@ function client(){
   if(v.done){const r=v.done;return `<div class="card"><h2 class="ok" style="margin-top:0">¡Reserva recibida!</h2>
   <p><b>${esc(r.name)}</b>, te esperamos el <b>${DN[parse(r.date).getDay()]} ${parse(r.date).getDate()}</b> a las <b>${r.time}</b> para ${r.n} ${r.n>1?"personas":"persona"}.</p>
   ${r.disc?`<p class="ok"><b>${r.disc}% de descuento</b> aplicado. Muestra este código al llegar.</p>`:""}
-  <p>Código: <b style="font-size:22px;letter-spacing:2px">${r.code}</b></p><p class="mu">${esc(r.emailStatus||"")}</p><button class="btn" onclick="v.done=null;v.time=null;v.mailStatus="";R()">Nueva reserva</button></div>`}
+  <p>Código: <b style="font-size:22px;letter-spacing:2px">${r.code}</b></p><p class="mu">${esc(r.emailStatus||"")}</p><button class="btn" onclick="v.done=null;v.time=null;v.mailStatus=null;R()">Nueva reserva</button></div>`}
   const d=disc(v.date);
   let h=`<h2>1. Elige el día</h2><div class="strip">`+days.map(x=>{const p=parse(x),q=disc(x);return `<button class="day ${x===v.date?"sel":""}" onclick="v.date='${x}';v.time=null;slotsUsed={};watchSlots();R()"><small>${DS[p.getDay()]}</small><b>${p.getDate()}</b><i>${q?"−"+q+"%":""}</i></button>`}).join("")+`</div>`;
   h+=`<h2>2. Personas</h2><div class="step"><button onclick="v.n=Math.max(1,v.n-1);v.time=null;R()">−</button><b style="font-size:20px">${v.n}</b><button onclick="v.n=Math.min(12,v.n+1);v.time=null;R()">+</button></div>`;
@@ -213,7 +213,7 @@ function client(){
 }
 async function book(){
   const name=v.name.trim().slice(0,80),phone=v.phone.trim().slice(0,30),email=v.email.trim().slice(0,120);
-  if(!name||phone.length<6||!/^\\S+@\\S+\\.\\S+$/.test(email)){v.err="Completa nombre, teléfono y un correo electrónico válido.";R();return}
+  if(!name||phone.length<6||!/^\S+@\S+\.\S+$/.test(email)){v.err="Completa nombre, teléfono y un correo electrónico válido.";R();return}
   v.busy=true;v.err="";R();
   const date=v.date,time=v.time,n=v.n,dsc=disc(date),code=Math.random().toString(36).slice(2,6).toUpperCase();
   const sref=db.collection("slots").doc(sid(date,time)),rref=db.collection("reservations").doc();
